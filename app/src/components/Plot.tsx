@@ -1,7 +1,7 @@
 import { Canvas, useThree } from "@react-three/fiber";
 import { useGetObjects } from "../api/useGetObjects";
 import { OrthographicCamera } from "@react-three/drei";
-import { useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { CustomControls } from "./CustomControls";
 import { SelectedObject } from "./SelectedObject";
 import { AnimatePresence } from "framer-motion";
@@ -13,57 +13,74 @@ import { Title } from "./TItle";
 
 function PlotInner({
   objects,
-  setSelected,
+  selectedIndex,
+  setSelectedIndex,
   onAtlasLoaded,
 }: {
   objects: ReturnType<typeof useGetObjects>;
-  setSelected: (id: string) => void;
+  selectedIndex: number | null;
+  setSelectedIndex: (index: number) => void;
   onAtlasLoaded: () => void;
 }) {
   const bounds = useBoundingBox(objects.data ?? []);
 
   const camera = useThree((state) => state.camera);
+  const invalidate = useThree((state) => state.invalidate);
+  const suppressSelectionUntil = useRef(0);
 
-  const positions = useRef<{ x: number; y: number }[]>(objects.data ?? []);
-  positions.current = objects.data ?? [];
-
-  const lookAt = (index: number) => {
-    const x = positions.current[index].x ?? 0;
-    const y = positions.current[index].y ?? 0;
+  useEffect(() => {
+    if (selectedIndex === null || !objects.data) return;
+    const x = objects.data[selectedIndex].x ?? 0;
+    const y = objects.data[selectedIndex].y ?? 0;
     const z = 1;
 
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     gsap.to(camera.position, {
       x,
       y,
       z,
-      duration: 1,
+      duration: reduceMotion ? 0 : 0.7,
       ease: "power4.out",
+      overwrite: true,
+      onUpdate: invalidate,
     });
 
     gsap.to(camera, {
       zoom: 70,
-      duration: 1,
+      duration: reduceMotion ? 0 : 0.7,
       ease: "power4.out",
-      onUpdate: () => camera.updateProjectionMatrix(),
+      overwrite: true,
+      onUpdate: () => {
+        camera.updateProjectionMatrix();
+        invalidate();
+      },
     });
-  };
+  }, [camera, invalidate, objects.data, selectedIndex]);
 
   return (
     <>
       <OrthographicCamera makeDefault position={[0, 0, 10]} zoom={70} />
 
       {objects.data ? (
-        <ImageInstance
-          images={objects.data}
-          onSelect={(id) => {
-            lookAt(objects.data.findIndex((o) => o.objectID === id));
-            setSelected(id);
-          }}
-          onAtlasLoaded={onAtlasLoaded}
-        />
+        <Suspense fallback={null}>
+          <ImageInstance
+            images={objects.data}
+            onSelect={(index) => {
+              if (performance.now() < suppressSelectionUntil.current) return;
+              setSelectedIndex(index);
+            }}
+            onAtlasLoaded={onAtlasLoaded}
+          />
+        </Suspense>
       ) : null}
 
-      <CustomControls bounds={bounds} />
+      <CustomControls
+        bounds={bounds}
+        onPan={() => {
+          // Browsers may still dispatch a click after releasing a drag.
+          suppressSelectionUntil.current = performance.now() + 300;
+        }}
+      />
     </>
   );
 }
@@ -75,7 +92,7 @@ export function Plot({
   objects: ReturnType<typeof useGetObjects>;
   onAtlasLoaded: () => void;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   return (
     <div
@@ -87,22 +104,25 @@ export function Plot({
         "overflow-hidden"
       )}
     >
-      <Canvas className={'select-none overflow-hidden [&_*]:overflow-hidden'}>
+      <Canvas frameloop="demand" dpr={[1, 2]} className={'select-none overflow-hidden [&_*]:overflow-hidden'}>
         <PlotInner
           objects={objects}
-          setSelected={setSelected}
+          selectedIndex={selectedIndex}
+          setSelectedIndex={setSelectedIndex}
           onAtlasLoaded={onAtlasLoaded}
         />
       </Canvas>
 
       <Title/>
 
-      <AnimatePresence>
-        {selected ? (
+      <AnimatePresence initial={false}>
+        {selectedIndex !== null && objects.data ? (
           <SelectedObject
             key={"selected-object"}
-            id={selected}
-            onDismiss={() => setSelected(null)}
+            id={String(objects.data[selectedIndex].objectID)}
+            onPrevious={() => setSelectedIndex((selectedIndex - 1 + objects.data!.length) % objects.data!.length)}
+            onNext={() => setSelectedIndex((selectedIndex + 1) % objects.data!.length)}
+            onDismiss={() => setSelectedIndex(null)}
           />
         ) : null}
       </AnimatePresence>

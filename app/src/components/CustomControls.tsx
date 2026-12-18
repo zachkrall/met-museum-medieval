@@ -1,19 +1,22 @@
 import { useThree } from "@react-three/fiber";
 import { useRef, useEffect } from "react";
 import { clamp } from "remeda";
-import { Vector2, Vector3 } from "three";
+import { Vector3 } from "three";
 
 import { DragGesture, WheelGesture, PinchGesture } from "@use-gesture/vanilla";
 
 export function CustomControls({
   bounds,
+  onPan,
 }: {
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  onPan: () => void;
 }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, invalidate } = useThree();
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
-  const startMouse = useRef(new Vector2());
+  const onPanRef = useRef(onPan);
+  onPanRef.current = onPan;
   const startCamera = useRef(new Vector3());
   const startZoom = useRef(0);
 
@@ -35,8 +38,10 @@ export function CustomControls({
           const pos = cam.position;
 
           if (first) {
-            startMouse.current.set(mx, my);
             startCamera.current.copy(pos);
+          }
+          if (Math.hypot(mx, my) > 6) {
+            onPanRef.current();
           }
 
           cam.position.set(
@@ -50,6 +55,7 @@ export function CustomControls({
             }),
             pos.z
           );
+          invalidate();
         },
         {
           eventOptions: { passive: false },
@@ -59,20 +65,20 @@ export function CustomControls({
 
       const wheelGesture = new WheelGesture(
         canvas,
-        ({ pinching, movement: [_, my] }) => {
+        ({ pinching, delta: [_, dy] }) => {
           if (pinching) {
             return;
           }
           const cam = cameraRef.current;
-          const startingZoom = cam.zoom;
           const zoomFactor = 0.01;
 
-          cam.zoom = clamp(my * -zoomFactor + startingZoom, {
+          cam.zoom = clamp(cam.zoom - dy * zoomFactor, {
             min: 20,
             max: 80,
           });
 
           cam.updateProjectionMatrix();
+          invalidate();
         },
         {
           eventOptions: { passive: false },
@@ -94,6 +100,7 @@ export function CustomControls({
           });
 
           cam.updateProjectionMatrix();
+          invalidate();
         },
         {
           eventOptions: { passive: false },
@@ -106,7 +113,7 @@ export function CustomControls({
         pinchGesture.destroy();
       };
     }
-  }, [bounds.maxX, bounds.maxY, bounds.minX, bounds.minY, gl.domElement]);
+  }, [bounds.maxX, bounds.maxY, bounds.minX, bounds.minY, gl.domElement, invalidate]);
 
   return null;
 }

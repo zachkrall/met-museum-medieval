@@ -1,50 +1,23 @@
-# React + TypeScript + Vite
+# The Medieval Department
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+An interactive image map of 4,389 objects from The Met's medieval collection. The Vite app is deployed as a Cloudflare Worker with static assets at [medieval.zachkrall.com](https://medieval.zachkrall.com/).
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Use Node 24 and pnpm 9. The old `canvas` dependency is only used by the atlas generation script; its native install step is not needed to build or run the site.
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
-
-- Configure the top-level `parserOptions` property like this:
-
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+```sh
+npx pnpm@9.1.4 install --frozen-lockfile --ignore-scripts
+npx pnpm@9.1.4 dev
 ```
 
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
+`public/` holds the original image sources and atlas generation inputs. Vite serves only `site-assets/`, which contains the assets used by the app.
 
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
+## Deploy
 
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
+```sh
+npx pnpm@9.1.4 build
+npx cf@1.2.0 deploy ./dist
 ```
+
+The Worker is named `met-museum-medieval` from `package.json`, and its custom domain is configured in Cloudflare. Pushes to `main` build and deploy through Cloudflare Workers Builds.
