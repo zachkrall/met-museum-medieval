@@ -18,6 +18,7 @@ export function CustomControls({
   const onPanRef = useRef(onPan);
   onPanRef.current = onPan;
   const startCamera = useRef(new Vector3());
+  const dragZoom = useRef(1);
   const startZoom = useRef(0);
 
   // Register pointer events on the canvas itself for panning
@@ -39,17 +40,18 @@ export function CustomControls({
 
           if (first) {
             startCamera.current.copy(pos);
+            dragZoom.current = cam.zoom;
           }
           if (Math.hypot(mx, my) > 6) {
             onPanRef.current();
           }
 
           cam.position.set(
-            clamp(startCamera.current.x - mx * 0.02, {
+            clamp(startCamera.current.x - mx / dragZoom.current, {
               min: bounds.minX * 0.9,
               max: bounds.maxX * 0.9,
             }),
-            clamp(startCamera.current.y + my * 0.02, {
+            clamp(startCamera.current.y + my / dragZoom.current, {
               min: bounds.minY * 0.9,
               max: bounds.maxY * 0.9,
             }),

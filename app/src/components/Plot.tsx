@@ -5,7 +5,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { CustomControls } from "./CustomControls";
 import { SelectedObject } from "./SelectedObject";
 import { AnimatePresence } from "framer-motion";
-import { ImageInstance } from "./ImageInstance";
+import { ImageInstance, type CardRect } from "./ImageInstance";
 import { gsap } from "gsap";
 import { cn } from "../utils/cn";
 import { useBoundingBox } from "../hooks/useBoundingBox";
@@ -14,12 +14,12 @@ import { Title } from "./TItle";
 function PlotInner({
   objects,
   selectedIndex,
-  setSelectedIndex,
+  onSelect,
   onAtlasLoaded,
 }: {
   objects: ReturnType<typeof useGetObjects>;
   selectedIndex: number | null;
-  setSelectedIndex: (index: number) => void;
+  onSelect: (index: number, origin: CardRect) => void;
   onAtlasLoaded: () => void;
 }) {
   const bounds = useBoundingBox(objects.data ?? []);
@@ -65,9 +65,10 @@ function PlotInner({
         <Suspense fallback={null}>
           <ImageInstance
             images={objects.data}
-            onSelect={(index) => {
+            selectedIndex={selectedIndex}
+            onSelect={(index, origin) => {
               if (performance.now() < suppressSelectionUntil.current) return;
-              setSelectedIndex(index);
+              onSelect(index, origin);
             }}
             onAtlasLoaded={onAtlasLoaded}
           />
@@ -92,7 +93,8 @@ export function Plot({
   objects: ReturnType<typeof useGetObjects>;
   onAtlasLoaded: () => void;
 }) {
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [selection, setSelection] = useState<{ index: number; origin?: CardRect } | null>(null);
+  const selectedIndex = selection?.index ?? null;
 
   return (
     <div
@@ -108,7 +110,7 @@ export function Plot({
         <PlotInner
           objects={objects}
           selectedIndex={selectedIndex}
-          setSelectedIndex={setSelectedIndex}
+          onSelect={(index, origin) => setSelection({ index, origin })}
           onAtlasLoaded={onAtlasLoaded}
         />
       </Canvas>
@@ -120,9 +122,12 @@ export function Plot({
           <SelectedObject
             key={"selected-object"}
             id={String(objects.data[selectedIndex].objectID)}
-            onPrevious={() => setSelectedIndex((selectedIndex - 1 + objects.data!.length) % objects.data!.length)}
-            onNext={() => setSelectedIndex((selectedIndex + 1) % objects.data!.length)}
-            onDismiss={() => setSelectedIndex(null)}
+            atlasIndex={selectedIndex}
+            atlasCount={objects.data.length}
+            origin={selection?.origin}
+            onPrevious={() => setSelection({ index: (selectedIndex - 1 + objects.data!.length) % objects.data!.length })}
+            onNext={() => setSelection({ index: (selectedIndex + 1) % objects.data!.length })}
+            onDismiss={() => setSelection(null)}
           />
         ) : null}
       </AnimatePresence>

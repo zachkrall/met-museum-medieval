@@ -11,20 +11,31 @@ interface ImageInstance {
   y: number;
 }
 
+export interface CardRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 const THUMBNAIL_SIZE = 50;
 
 export const ImageInstance = memo(function ImageInstance({
   images,
+  selectedIndex,
   onSelect,
   onAtlasLoaded,
 }: {
   images: ImageInstance[];
-  onSelect: (index: number) => void;
+  selectedIndex: number | null;
+  onSelect: (index: number, origin: CardRect) => void;
   onAtlasLoaded: () => void;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const invalidate = useThree((state) => state.invalidate);
+  const camera = useThree((state) => state.camera);
+  const gl = useThree((state) => state.gl);
   const atlasTexture = useTexture("/atlas.webp");
 
   const material = useMemo(() => {
@@ -38,20 +49,24 @@ export const ImageInstance = memo(function ImageInstance({
       uniforms: {
         uAtlasTexture: { value: atlasTexture },
         hoveredIndex: { value: -1 },
+        selectedIndex: { value: -1 },
         hoverScale: { value: 1 },
       },
       vertexShader: `
         attribute vec2 instanceUV;
         attribute vec2 instanceScale;
         uniform float hoveredIndex;
+        uniform float selectedIndex;
         uniform float hoverScale;
         varying vec2 vUV;
+        varying float vSelected;
         void main() {
           // Stay one pixel inside this 50px tile so linear filtering
           // cannot pull colors from the neighboring museum object.
           vec2 tileUV = clamp(uv, vec2(0.02), vec2(0.98));
           vec2 flippedUV = vec2(tileUV.x, 1.0 - tileUV.y);
           vUV = flippedUV * instanceScale + instanceUV;
+          vSelected = float(gl_InstanceID) == selectedIndex ? 1.0 : 0.0;
           float scale = (float(gl_InstanceID) == hoveredIndex) ? hoverScale : 1.0;
           vec3 modifiedPosition = position * scale;
           if (float(gl_InstanceID) == hoveredIndex) modifiedPosition.z -= 0.1;
@@ -61,7 +76,9 @@ export const ImageInstance = memo(function ImageInstance({
       fragmentShader: `
         uniform sampler2D uAtlasTexture;
         varying vec2 vUV;
+        varying float vSelected;
         void main() {
+          if (vSelected > 0.5) discard;
           gl_FragColor = texture2D(uAtlasTexture, vUV);
         }
       `,
@@ -144,6 +161,11 @@ export const ImageInstance = memo(function ImageInstance({
     return () => gsap.killTweensOf(uniform);
   }, [hoveredIndex, invalidate, material]);
 
+  useEffect(() => {
+    material.uniforms.selectedIndex.value = selectedIndex ?? -1;
+    invalidate();
+  }, [selectedIndex, material, invalidate]);
+
   return (
     <instancedMesh
       ref={meshRef}
@@ -153,7 +175,36 @@ export const ImageInstance = memo(function ImageInstance({
       }}
       onPointerOut={() => setHoveredIndex(null)}
       onClick={(event) => {
-        if (event.instanceId !== undefined) onSelect(event.instanceId);
+        if (event.instanceId === undefined || !meshRef.current) return;
+        const index = event.instanceId;
+        const mesh = meshRef.current;
+        const matrix = new THREE.Matrix4();
+        mesh.getMatrixAt(index, matrix);
+        const scale =
+          material.uniforms.hoveredIndex.value === index
+            ? material.uniforms.hoverScale.value
+            : 1;
+        const topLeft = new THREE.Vector3(-0.5 * scale, 0.5 * scale, 0)
+          .applyMatrix4(matrix)
+          .applyMatrix4(mesh.matrixWorld)
+          .project(camera);
+        const bottomRight = new THREE.Vector3(0.5 * scale, -0.5 * scale, 0)
+          .applyMatrix4(matrix)
+          .applyMatrix4(mesh.matrixWorld)
+          .project(camera);
+        const canvasRect = gl.domElement.getBoundingClientRect();
+        const left = canvasRect.left + ((topLeft.x + 1) / 2) * canvasRect.width;
+        const top = canvasRect.top + ((1 - topLeft.y) / 2) * canvasRect.height;
+        const right =
+          canvasRect.left + ((bottomRight.x + 1) / 2) * canvasRect.width;
+        const bottom =
+          canvasRect.top + ((1 - bottomRight.y) / 2) * canvasRect.height;
+        onSelect(index, {
+          left,
+          top,
+          width: right - left,
+          height: bottom - top,
+        });
       }}
     >
       <planeGeometry args={[1, 1]} />
