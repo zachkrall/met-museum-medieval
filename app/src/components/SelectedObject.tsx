@@ -85,14 +85,14 @@ export function SelectedObject({
           })}
       </motion.div>
       <nav className="fixed bottom-6 left-1/2 z-10 flex -translate-x-1/2 gap-3" aria-label="Object navigation">
-        <button onClick={onPrevious} aria-label="Previous object" className="border border-white rounded-full size-12 grid place-content-center bg-black/80 hover:bg-white hover:text-black">
+        <button onClick={onPrevious} aria-label="Previous object" className="border border-white rounded-full size-12 grid place-content-center transition-opacity duration-150 hover:opacity-60">
           <ChevronLeftIcon className="size-5" />
         </button>
-        <button onClick={onNext} aria-label="Next object" className="border border-white rounded-full size-12 grid place-content-center bg-black/80 hover:bg-white hover:text-black">
-          <ChevronRightIcon className="size-5" />
-        </button>
-        <button onClick={onDismiss} aria-label="Close object" className="border border-white rounded-full size-12 grid place-content-center bg-black/80 hover:bg-white hover:text-black">
+        <button onClick={onDismiss} aria-label="Close object" className="border border-white rounded-full size-12 grid place-content-center transition-opacity duration-150 hover:opacity-60">
           <XIcon className="size-4" />
+        </button>
+        <button onClick={onNext} aria-label="Next object" className="border border-white rounded-full size-12 grid place-content-center transition-opacity duration-150 hover:opacity-60">
+          <ChevronRightIcon className="size-5" />
         </button>
       </nav>
     </motion.div>
