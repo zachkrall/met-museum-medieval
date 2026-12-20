@@ -31,6 +31,7 @@ export function SelectedObject({
   const [target, setTarget] = useState<CardRect | null>(null);
   const [flightDone, setFlightDone] = useState(!origin || !!reduceMotion);
   const [loadedImageId, setLoadedImageId] = useState<string | null>(null);
+  const [failedImageId, setFailedImageId] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -61,11 +62,22 @@ export function SelectedObject({
 
   const isOpeningCard = !!origin && !reduceMotion && initialId.current === id;
   const imageLoaded = loadedImageId === id;
+  const imageFailed = failedImageId === id;
   const showImage = imageLoaded && (!isOpeningCard || flightDone);
+  const showThumbnail = !isOpeningCard || flightDone;
+  const loadingImage =
+    (query.isLoading || (!!query.data?.primaryImage && !imageLoaded && !imageFailed)) &&
+    showThumbnail;
   const columns = Math.ceil(Math.sqrt(atlasCount));
   const rows = Math.ceil(atlasCount / columns);
   const column = atlasIndex % columns;
   const row = Math.floor(atlasIndex / columns);
+  const thumbnailStyle = {
+    backgroundImage: 'url("/atlas.webp")',
+    backgroundRepeat: "no-repeat" as const,
+    backgroundSize: `${columns * 100}% ${rows * 100}%`,
+    backgroundPosition: `${(column / Math.max(columns - 1, 1)) * 100}% ${((rows - 1 - row) / Math.max(rows - 1, 1)) * 100}%`,
+  };
 
   return (
     <motion.div
@@ -91,23 +103,42 @@ export function SelectedObject({
       >
         <div className="min-h-full flex flex-col items-center justify-center gap-4 px-4 py-6">
           <div ref={frameRef} className="relative w-full max-w-96 aspect-square shrink-0">
-            {query.isLoading && (
-              <div className="absolute inset-0 grid place-content-center">
-                <LoaderIcon className="size-5 animate-spin opacity-50" aria-label="Loading object" />
-              </div>
-            )}
+            <motion.div
+              role="img"
+              aria-label={query.data?.title ?? "Museum object preview"}
+              aria-hidden={showImage}
+              className="absolute inset-0"
+              style={thumbnailStyle}
+              initial={{ opacity: isOpeningCard ? 0 : 1 }}
+              animate={{ opacity: showThumbnail && !showImage ? 1 : 0 }}
+              transition={{ duration: showImage ? 0.2 : 0 }}
+            />
             {query.data?.primaryImage && (
               <motion.img
                 key={id}
                 src={query.data.primaryImage}
                 alt={query.data.title}
                 decoding="async"
-                onLoad={() => setLoadedImageId(id)}
+                onLoad={(event) => {
+                  const image = event.currentTarget;
+                  void image
+                    .decode()
+                    .then(() => setLoadedImageId(id))
+                    .catch(() => setFailedImageId(id));
+                }}
+                onError={() => setFailedImageId(id)}
                 className="absolute inset-0 size-full object-contain"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: showImage ? 1 : 0 }}
                 transition={{ duration: 0.2, ease: "easeOut" }}
               />
+            )}
+            {loadingImage && (
+              <div className="absolute inset-0 grid place-content-center" role="status" aria-label="Loading full-size image">
+                <div className="rounded-full bg-black/65 p-3">
+                  <LoaderIcon className="size-6 animate-spin" aria-hidden="true" />
+                </div>
+              </div>
             )}
           </div>
 
@@ -152,10 +183,7 @@ export function SelectedObject({
             width: origin.width,
             height: origin.height,
             transformOrigin: "top left",
-            backgroundImage: 'url("/atlas.webp")',
-            backgroundRepeat: "no-repeat",
-            backgroundSize: `${columns * 100}% ${rows * 100}%`,
-            backgroundPosition: `${(column / (columns - 1)) * 100}% ${((rows - 1 - row) / (rows - 1)) * 100}%`,
+            ...thumbnailStyle,
           }}
           initial={{ x: 0, y: 0, scaleX: 1, scaleY: 1, opacity: 1 }}
           animate={{
@@ -163,7 +191,7 @@ export function SelectedObject({
             y: target.top - origin.top,
             scaleX: target.width / Math.max(origin.width, 1),
             scaleY: target.height / Math.max(origin.height, 1),
-            opacity: flightDone && imageLoaded ? 0 : 1,
+            opacity: flightDone ? 0 : 1,
           }}
           transition={{
             x: { type: "spring", duration: 0.45, bounce: 0 },
